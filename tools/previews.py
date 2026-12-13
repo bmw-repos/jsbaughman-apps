@@ -33,7 +33,7 @@ SIGNALS = {'rpm': 4200, 'speed': 98, 'gear': 3, 'oil': 95, 'coolant': 90, 'boost
            'mediaTitle': 'Demo Song', 'mediaArtist': 'Artist Name', 'mediaElapsed': 83, 'mediaTotal': 250}
 # picture sizes in device px (the page is drawn at logical px and scaled about 1.165 on the car's screen)
 SIZES = {
-    'panel': {'src': (1920, 720), 'crop': (0, 0, 1920, 720), 'big': (888, 333), 'small': (280, 105)},
+    'panel': {'src': (1920, 720), 'crop': (0, 0, 1920, 720), 'big': (616, 231), 'small': (280, 105)},
     # the HUD: the part seen through the windshield (shared/visible.js HUD_WINDOW 120,100 560x280) with room around it,
     # cut at the pictures' 1.6 : 1
     'hud': {'src': (800, 480), 'crop': (90, 47, 710, 433), 'big': (560, 349), 'small': (300, 187), 'full': (840, 504)},
@@ -68,8 +68,15 @@ def shot(port, size, out):
 
 
 def pack(img, size):
+    # stored with the "left" filter (each byte less the one 4 to its left; shared/hud_data.js pixels() undoes it):
+    # lossless and about a fifth smaller, for the car's disk allowance (Cluster Themes Pro 1.13.1)
     im = img.resize(size, Image.LANCZOS).convert('RGBA')
-    return {'w': size[0], 'h': size[1], 'z': base64.b64encode(zlib.compress(im.tobytes(), 9)).decode()}
+    b = bytearray(im.tobytes())
+    row = size[0] * 4
+    for o in range(0, len(b), row):
+        r = b[o:o + row]
+        b[o + 4:o + row] = bytes((r[i] - r[i - 4]) & 255 for i in range(4, row))
+    return {'w': size[0], 'h': size[1], 'f': 'left', 'z': base64.b64encode(zlib.compress(bytes(b), 9)).decode()}
 
 
 def main():

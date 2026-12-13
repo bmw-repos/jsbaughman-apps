@@ -576,6 +576,17 @@ def build(app_id, language='en'):
         meta['optional'] = optional
     json.dump(meta, open(os.path.join(stage, 'meta.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
 
+    # --- disk allowance ---
+    # The car refuses an install whose package is too big for package.json maxDiskUsage ("update exceeds
+    # 'maxDiskUsage'", the old version is kept). Cluster Themes Pro 1.13.0 hit it at 18.9 MB of source/ against
+    # 20 MiB; 1.12 installed at 16.9 MB. The app's own files (settings, caches) count too, so keep room.
+    used = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(src) for f in fs)
+    allow = pkg['oapAppSettings']['maxDiskUsage']
+    print('  disk: %.1f MB of %.1f MB allowed (maxDiskUsage)' % (used / 1e6, allow / 1e6))
+    if used > 0.85 * allow:
+        raise SystemExit('%s: the package is %.1f MB, over 85%% of maxDiskUsage (%.1f MB): the car may refuse to '
+                         'install it. Make it smaller.' % (app_id, used / 1e6, allow / 1e6))
+
     # --- archives ---
     os.makedirs(DIST, exist_ok=True)
     bundle = os.path.join(DIST, f'{app_id}@{ver}.mgu')

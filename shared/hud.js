@@ -332,8 +332,7 @@ const sun = require('./sun');
 const textRaster = require('./hud_text');
 const { paintIcon } = require('./icons');
 const hudData = require('./hud_data');
-const zlib = require('zlib');
-// a ready-made picture from the app's data (hud/pics/<name>.json: { w, h, z }: base64 of the deflated RGBA rows, made
+// a ready-made picture from the app's data (hud/pics/<name>.json: { w, h, z[, f] }: base64 of the deflated RGBA rows, made
 // on the Mac), "flip" mirrors it left to right; drawn by an icon widget with "icon": "picture" (Notte's pods)
 const PICS = {};
 function paintPicture(name, w, h, flip) {
@@ -341,7 +340,7 @@ function paintPicture(name, w, h, flip) {
     if (PICS[key]) return PICS[key];
     const out = Buffer.alloc(w * h * 4, 0), p = hudData.json('pics/' + name + '.json') || {};
     if (p.z && p.w && p.h) {
-        const px = zlib.inflateSync(Buffer.from(p.z, 'base64'));
+        const px = hudData.pixels(p);
         for (let y = 0; y < Math.min(h, p.h); y++) {
             for (let x = 0; x < Math.min(w, p.w); x++) px.copy(out, (y * w + (flip ? w - 1 - x : x)) * 4, (y * p.w + x) * 4, (y * p.w + x) * 4 + 4);
         }
@@ -1558,7 +1557,7 @@ class HudApp {
         if (this.atlases.has(key)) return this.atlases.get(key);
         const p = hudData.json('pics/' + name + '.json') || {};
         if (!(p.z && p.w && p.h)) { this.log.warn('mask "' + name + '": no picture'); return null; }
-        const buf = zlib.inflateSync(Buffer.from(p.z, 'base64'));
+        const buf = hudData.pixels(p);
         const c = this._clientAt(ci);
         const ref = c.asset({ target: this.target, format: 'r8', w: p.w, h: p.h, sampling: 'bilinear' });
         if (!ref) { this.log.warn('mask "' + name + '": asset refused (' + p.w + 'x' + p.h + ')'); return null; }
