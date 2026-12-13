@@ -2,10 +2,9 @@
 /**
  * previews.js - the theme pictures the settings page shows (page.js). Made on the bench by
  * tools/previews.py into hud/previews/<layout>.json ({ big, small }: w, h, z = base64 of the deflated
- * RGBA rows), packed with the rest of hud/ by the build. Each one is inflated on first use and handed to
+ * RGBA rows, f: how they were filtered, hud_data.js pixels), packed with the rest of hud/ by the build. Each one is inflated on first use and handed to
  * the kit as a pixel image (record.js setImage): the renderer gets it once as a pixmap (renderd.js).
  */
-const zlib = require('zlib');
 const data = require('./hud_data');
 const rec = require('./kit/record');
 
@@ -21,7 +20,7 @@ function get(name, size) {
     try {
         const p = (data.json('previews/' + name + '.json') || {})[size];
         if (p && p.z) {
-            const px = zlib.inflateSync(Buffer.from(p.z, 'base64'));
+            const px = data.pixels(p);
             if (px.length === p.w * p.h * 4) {
                 const id = BASE + next++;
                 rec.setImage(id, p.w, p.h, px);

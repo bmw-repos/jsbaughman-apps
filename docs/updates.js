@@ -13,6 +13,12 @@
 // Then set the ?v= after updates.js in updates.html to today's date, so browsers fetch the new list instead of a cached one.
 window.UPDATES = [
   {
+    date: '2026-12-13', app: 'pro', version: '1.13.1', kind: 'fix',
+    themes: ['Cinque'],
+    title: 'Installs again: the app fits the car\'s space',
+    text: '1.13.0 was too big for the space your car gives an app, so the Store refused it and kept the version you had. 1.13.1 stores the theme pictures more compactly: every theme looks exactly the same, and the app is smaller than 1.12 was.',
+  },
+  {
     date: '2026-12-13', app: 'pro', version: '1.13.0', kind: 'new',
     themes: ['Cinque'],
     title: 'New theme: Cinque',
