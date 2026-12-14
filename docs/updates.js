@@ -13,6 +13,12 @@
 // Then set the ?v= after updates.js in updates.html to today's date, so browsers fetch the new list instead of a cached one.
 window.UPDATES = [
   {
+    date: '2026-12-14', app: 'pro', version: '1.14.1', kind: 'fix',
+    themes: ['Arco'],
+    title: 'Installs again',
+    text: '1.14.0 could not be installed: the Store stopped with "the build failed" because the app came out just over the space your car gives it. 1.14.1 stores the theme picker\'s pictures a little more compactly, so it installs again. Every theme looks the same as before.',
+  },
+  {
     date: '2026-12-14', app: 'pro', version: '1.14.0', kind: 'new',
     themes: ['Arco'],
     title: 'New theme: Arco',
