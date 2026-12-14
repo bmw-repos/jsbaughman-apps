@@ -13,6 +13,12 @@
 // Then set the ?v= after updates.js in updates.html to today's date, so browsers fetch the new list instead of a cached one.
 window.UPDATES = [
   {
+    date: '2026-12-13', app: 'pro', version: '1.13.2', kind: 'look',
+    themes: ['Cinque'],
+    title: 'Cinque: speedometer to 200 mph, map clear of its numbers',
+    text: 'The speedometer now runs evenly from 0 to 200 mph (0 to 300 km/h), with a number every 20. The map in its middle moved down and to the right so none of the numbers sit on its edge.',
+  },
+  {
     date: '2026-12-13', app: 'pro', version: '1.13.1', kind: 'fix',
     themes: ['Cinque'],
     title: 'Installs again: the app fits the car\'s space',
