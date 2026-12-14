@@ -138,6 +138,9 @@
  *             (degrees, 0 straight up) at 0 .. 8 thousand round "centre" [x, y] (panel px; the revs are piecewise linear in
  *             phi between them), "red" (thousands), "mask" the band's outline and "depth" its colour ramp (R8 pictures, half size)
  *             "seg" a segment in thousands (0.25; Rotondo's round tach 0.125)
+ *   swbar     effect layer; a fuel bar (Arco's bottom left, shaders.js swbar): one bar as cobars ("bars" [{ x0, x1, y,
+ *             signal, min, max, warn }], "cfg" [height, the quarters' gap px]): white in four pieces, a red marker;
+ *             "below" as a text's (amber / red under its levels: low fuel)
  *   rttach    effect layer; Rettilineo's straight rev bar over the owner's mockup (shaders.js rttach, tools/gen_rettilineo.py):
  *             "bar" [x at 0, x at 8 along its bottom line, y top, y bottom] (panel px), "slant" x per px up, "red"
  *             (thousands), "over" how far it runs past 0 and 8 (thousands)
@@ -3138,6 +3141,13 @@ class HudApp {
             const m = this._maskAsset(w.mask, x.ci), dp = this._maskAsset(w.depth, x.ci);
             if (m) c.bind(ref, 'u_mask', m.ref);
             if (dp) c.bind(ref, 'u_depth', dp.ref);
+        } else if (w.type === 'swbar') {
+            // a fuel bar (Arco): one bar ("bars" [{ x0, x1, y, signal, min, max, warn }]), "cfg" [height, gap]; filled as cobars
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_org', [w.x, w.y, 0, 0]);
+            c.uniform(ref, 'u_cfg', w.cfg.concat([0, 0, 0, 0]).slice(0, 4));
+            c.uniform(ref, 'u_b0', [0, 0, -1000, -1]);
+            c.uniform(ref, 'u_warn', [2, 2, 0, 0]);
         } else if (w.type === 'rttach') {
             // Rettilineo's straight rev bar (tools/gen_rettilineo.py): "bar" [x at 0, x at 8 along the bottom line, y top,
             // y bottom] on the panel, "slant" x per px up, "red" the red zone and "over" the bar's overrun (thousands)
@@ -4531,17 +4541,19 @@ class HudApp {
             if (!force && key === x.last) return;
             x.last = key;
             P.forEach((p, i) => x.c.uniform(x.ref, 'u_p' + i, p));
-        } else if (w.type === 'cobars') {
-            // Corsa: the BC view's two readings and their warning levels, or hidden
+        } else if (w.type === 'cobars' || w.type === 'swbar') {
+            // Corsa: the BC view's two readings and their warning levels, or hidden (Arco's swbar: one bar, the same)
             const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 400) / 400, B = w.bars, on = this._shownNow(w);
             const rpm = this._raw('rpm'), running = isNum(rpm) && rpm > 500;    // a bar with "run": empty until the engine runs (oil pressure)
             const bv = B.map((b) => { const v = b.signal === 'evRange' ? this._evRangeKm() : this._raw(b.signal); return isNum(v) && (!b.run || running) ? q((v - b.min) / (b.max - b.min)) : -1; });
             const wv = B.map((b) => { const l = b.warn ? Number(this.setting(b.warn)) : 0; return l > 0 ? q((l - b.min) / (b.max - b.min)) : 2; });
-            const key = bv.concat(wv, [on]).join('|');
+            // swbar's "below" (Arco's low fuel): 1 amber, 2 red in u_warn.y
+            const lowRole = w.type === 'swbar' ? this._belowRole(w) : null, low = lowRole === 'hot' ? 2 : lowRole ? 1 : 0;
+            const key = bv.concat(wv, [on, low]).join('|');
             if (!force && key === x.last) return;
             x.last = key;
             B.forEach((b, i) => x.c.uniform(x.ref, 'u_b' + i, [b.x0, b.x1, on ? b.y : -1000, bv[i]]));
-            x.c.uniform(x.ref, 'u_warn', [wv[0], B.length > 1 ? wv[1] : 2, 0, 0]);   // one bar (a progress bar, Cinque's fuel): no second level
+            x.c.uniform(x.ref, 'u_warn', w.type === 'swbar' ? [wv[0], low, 0, 0] : [wv[0], B.length > 1 ? wv[1] : 2, 0, 0]);   // one bar (a progress bar, Cinque's fuel): no second level
         } else if (w.type === 'cotyre') {
             // Corsa: each tyre at or over "low" bar (1), under it (0), no reading (-1)
             const lo = w.low || 2.07, s0 = TYRE_CORNERS.map((k) => { const p = this.tyres.p[k]; return isNum(p) ? (p >= lo ? 1 : 0) : -1; });
