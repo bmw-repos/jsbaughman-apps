@@ -13,6 +13,12 @@
 // Then set the ?v= after updates.js in updates.html to today's date, so browsers fetch the new list instead of a cached one.
 window.UPDATES = [
   {
+    date: '2026-12-14', app: 'pro', version: '1.14.0', kind: 'new',
+    themes: ['Arco'],
+    title: 'New theme: Arco',
+    text: 'An arched blue rev band from 0 to 8 that lights up to your revs, its red zone glowing brighter as you reach it and the whole band flashing red at the shift point. Your speed sits big on the left, the gear big on the right with a small A or M, and a white M4 in the middle. A tyre diagram top left shows each pressure, its wheels green at 30 psi or more and red under. The info panel on the right shows boost and oil temperature, and the BC button cycles it to water temperature and oil pressure, what is playing on the radio, then hybrid charge and electric range (with the HV battery setting on). Along the bottom: the fuel bar and miles to empty (amber under 50, red under 25), the odometer and the outside temperature.',
+  },
+  {
     date: '2026-12-13', app: 'pro', version: '1.13.2', kind: 'look',
     themes: ['Cinque'],
     title: 'Cinque: speedometer to 200 mph, map clear of its numbers',
