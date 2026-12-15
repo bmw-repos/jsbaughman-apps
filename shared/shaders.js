@@ -4879,10 +4879,12 @@ precision mediump float;
 #endif
 varying vec2 v_uv;
 uniform vec2 u_size;
-uniform vec4 u_org;      // this layer's x, y on the panel, 0, 0
+uniform vec4 u_org;      // this layer's x, y on the panel, the flames' size (0: 1), their heat (0: Corsa's)
 uniform vec4 u_fire;     // the burst: time 0..1 (below 0: none), 1 a downshift, a seed 0..1, 0
 uniform vec4 u_tipx;     // the four tips' x (panel px)
 uniform vec4 u_tipy;     // their y, half width, half height, the car's middle x
+uniform vec4 u_dir;      // the tongue's way: x outward (away from the car's middle), y (below 0: up); z > 0: the flames
+                         // fade out above the line z px over the tips (0: no ceiling), 0
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -4900,20 +4902,21 @@ float tip(vec2 p, float x, float k, float side, float t, float seed) {
     vec2 q = p - vec2(x, u_tipy.x);
     float rx = u_tipy.y, ry = u_tipy.z;
     // the ball on the mouth
-    float R = 1.0 + 1.9 * k;
+    float S = u_org.z > 0.0 ? u_org.z : 1.0;
+    float R = 1.0 + 1.9 * k * S;
     float n = noise(vec2(atan(q.y, q.x) * 2.2 + seed * 17.0, t * 9.0 + x * 0.1));
     float d = length(vec2(q.x / rx, q.y / ry)) / (R * (0.85 + 0.3 * n));
     float ball = clamp(1.0 - d, 0.0, 1.0);
-    // the tongue: down and a little outward, longer as the burst grows
-    vec2 dir = normalize(vec2(0.55 * side, 1.0));
+    // the tongue: down and a little outward (Corsa) or the layout's way (dir), longer as the burst grows
+    vec2 dir = normalize(vec2(u_dir.x * side, u_dir.y));
     float a = dot(q, dir), b = dot(q, vec2(dir.y, -dir.x));
-    float L = 46.0 * k;
+    float L = 46.0 * k * S;
     float tongue = 0.0;
     if (a > -ry && L > 1.0) {
         float f = clamp(a / L, 0.0, 1.0);
         float n1 = noise(vec2(a * 0.12 - t * 28.0, b * 0.12 + seed * 23.0 + x * 0.05));
         float n2 = noise(vec2(a * 0.3 - t * 50.0, b * 0.3 + seed * 7.0));
-        float wid = rx * (1.0 + 1.4 * f);
+        float wid = rx * (1.0 + 1.4 * f * S);
         float bb = b + (n1 - 0.5) * 5.0 * f;
         float core = exp(-bb * bb / (wid * wid) * 1.6);
         tongue = core * (1.15 - f) * (0.55 + 0.5 * n1 + 0.35 * n2) * 1.2;
@@ -4934,20 +4937,26 @@ void main() {
     h = max(h, tip(p, u_tipx.y, k * 0.93, u_tipx.y < mid ? -1.0 : 1.0, t, u_fire.z + 0.13));
     h = max(h, tip(p, u_tipx.z, k * 0.96, u_tipx.z < mid ? -1.0 : 1.0, t, u_fire.z + 0.29));
     h = max(h, tip(p, u_tipx.w, k, u_tipx.w < mid ? -1.0 : 1.0, t, u_fire.z + 0.41));
-    h = clamp(h, 0.0, 1.25);
+    h = clamp(h * (1.0 + 0.35 * u_org.w), 0.0, 1.25);
     // a warm glow on the bumper round the tips
     float gl = 0.0;
     for (int i = 0; i < 2; i++) {
         float cx = i == 0 ? 0.5 * (u_tipx.x + u_tipx.y) : 0.5 * (u_tipx.z + u_tipx.w);
-        vec2 g = (p - vec2(cx, u_tipy.x + 4.0)) / vec2(40.0, 26.0);
+        vec2 g = (p - vec2(cx, u_tipy.x + 4.0)) / (vec2(40.0, 26.0) * (1.0 + 0.5 * u_org.w));
         gl = max(gl, exp(-dot(g, g) * 2.2));
     }
-    gl *= k;
+    gl *= k * (1.0 + 0.6 * u_org.w);
     // white-yellow core, orange, red edge; a blue lick at the mouth as it lights
     vec3 col = h > 0.75 ? mix(vec3(1.0, 0.62, 0.15), vec3(1.0, 0.95, 0.72), clamp((h - 0.75) / 0.4, 0.0, 1.0))
              : h > 0.35 ? mix(vec3(0.95, 0.22, 0.04), vec3(1.0, 0.62, 0.15), (h - 0.35) / 0.4)
              : vec3(0.85, 0.12, 0.03);
     float a = smoothstep(0.04, 0.6, h) * min(1.0, k * 2.5);
+    if (u_dir.z > 0.0) {      // nothing climbing the bumper over the tips: faded out above the ceiling
+        float cy = u_tipy.x - u_dir.z;
+        float up = smoothstep(cy - 16.0, cy, p.y);
+        a *= up;
+        gl *= up;
+    }
     float ga = 0.45 * gl * (1.0 - a);
     vec3 o = col * a + vec3(1.0, 0.42, 0.08) * ga;
     float oa = a + ga;
