@@ -3202,7 +3202,7 @@ class HudApp {
             c.uniform(ref, 'u_org', [w.x, w.y, w.size || 1, w.heat || 0]);
             c.uniform(ref, 'u_tipx', T.map((t) => t[0]));
             c.uniform(ref, 'u_tipy', [T[0][1], T[0][2], T[0][3], w.mid]);
-            c.uniform(ref, 'u_dir', (w.dir || [0.55, 1]).concat([w.ceiling || 0, 0]));   // "dir" [out, down] the tongues' way, "ceiling" px over the tips they fade above
+            c.uniform(ref, 'u_dir', (w.dir || [0.55, 1]).concat([w.ceiling || 0, w.style === 'torch' ? 1 : 0]));   // "dir" [out, down] the tongues' way, "ceiling" px over the tips they fade above, "style" 'torch'
             c.uniform(ref, 'u_fire', [-1, 0, 0, 0]);
         } else if (w.type === 'cotyre') {
             // Corsa's tyres: "mask" the wheels' shading (R8, this layer's size), "mid" [x, y] the car's middle on the panel,
@@ -4002,7 +4002,7 @@ class HudApp {
             F.at = now; F.down = g < F.g ? 1 : 0; F.seed = Math.round(Math.random() * 100) / 100;
         }
         if (g !== null) F.g = g;
-        const t = F.at ? (now - F.at) / FLAME_MS[F.down] : 2;
+        const t = F.at ? (now - F.at) / (x.w.ms || FLAME_MS)[F.down] : 2;   // "ms": the layout's own [up, down] lengths
         const v = t < 1 ? [Math.round(t * 100) / 100, F.down, F.seed, 0] : [-1, 0, 0, 0];
         const k = v.join(',');
         if (k !== x.lastFire) { x.lastFire = k; x.c.uniform(x.ref, 'u_fire', v); }
