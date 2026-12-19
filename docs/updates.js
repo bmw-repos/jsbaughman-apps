@@ -13,6 +13,12 @@
 // Then set the ?v= after updates.js in updates.html to today's date, so browsers fetch the new list instead of a cached one.
 window.UPDATES = [
   {
+    date: '2026-12-19', app: 'pro', version: '1.23.0', kind: 'new',
+    themes: ['ArcoX6M'],
+    title: 'New theme: ArcoX6M',
+    text: 'Arco\'s arched blue tach round a blue X6 M, with flames out of its four exhaust tips on gear changes. The info panel on the right now reaches down to the footer and shows the Waze map; the BC button turns it through boost and oil temp, water temp and oil pressure, now playing, and hybrid charge, then back to the map.',
+  },
+  {
     date: '2026-12-18', app: 'pro', version: '1.22.2', kind: 'look',
     themes: ['Arco Garage'],
     title: 'Arco Garage: smaller cars',
