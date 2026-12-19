@@ -13,6 +13,12 @@
 // Then set the ?v= after updates.js in updates.html to today's date, so browsers fetch the new list instead of a cached one.
 window.UPDATES = [
   {
+    date: '2026-12-19', app: 'pro', version: '1.23.1', kind: 'fix',
+    themes: ['ArcoX6M', 'Arco', 'ArcoM3'],
+    title: 'Arco themes: rev band reaches the rim',
+    text: 'In ArcoX6M, Arco and ArcoM3 the lit rev band now goes all the way up to its top rim; between 2 and 4.5 a dark strip used to show above it.',
+  },
+  {
     date: '2026-12-19', app: 'pro', version: '1.23.0', kind: 'new',
     themes: ['ArcoX6M'],
     title: 'New theme: ArcoX6M',
