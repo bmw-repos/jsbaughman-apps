@@ -5252,6 +5252,167 @@ void main() {
 }
 `;
 
+const GATACH = `// The Gara theme's rev bar and shift lights (GLSL ES 1.00), tools/gen_gara.py over the owner's neon race mockup (the plate,
+// tools/gen_gara_pics.py, draws the bar unlit with the same outline, 200 rpm segments and frame): a straight bar along the
+// top, its bottom edge notched up over each thousand's number; lit from its left end to the revs in neon blue, turning
+// violet then red toward the red zone (all red at the shift flash), a white edge at the revs, the frame lit brighter up
+// to the revs with a glow round it. Over it nine hexagonal shift
+// lights as Pista's: three green from 3500 rpm, three yellow from 5000 and three red spaced on to the shift point; at the
+// shift point all nine flash red. Panel px through u_org.
+// u_bar: x at 0 rpm, px per thousand, the bar's top y, its bottom y (outer outline); u_end: its left and right x, the
+// notches' top y, a notch's flat half width; u_cfg: a notch's slant run (px), red from (thousands), inset px, 0;
+// u_lt: the first light's centre x, y, the lights' pitch, half width (points included); u_lt2: half height, point run.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v_uv;
+uniform vec2 u_size;
+uniform vec4 u_org;      // this layer's x, y on the panel, night 0 / 1, 0
+uniform vec4 u_rev;      // the shift point / 8000, 0, 0, the revs / 8000
+uniform vec2 u_shift;    // hud.js _shiftNow: count, the flash on 0 / 1
+uniform vec4 u_bar;
+uniform vec4 u_end;
+uniform vec4 u_cfg;
+uniform vec4 u_lt;
+uniform vec4 u_lt2;
+
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+void over(inout vec3 c, inout float a, vec3 k, float v) { v = clamp(v, 0.0, 1.0); float n = v + a * (1.0 - v); c = n > 0.0 ? (k * v + c * a * (1.0 - v)) / n : c; a = n; }
+// the bar's bottom edge at x: notched up round each thousand
+float bottomAt(float x) {
+    float k = clamp(floor((x - u_bar.x) / u_bar.y + 0.5), 0.0, 8.0);
+    float d = abs(x - (u_bar.x + k * u_bar.y));
+    float t = clamp((d - u_end.w) / u_cfg.x, 0.0, 1.0);
+    return mix(u_end.z, u_bar.w, t);
+}
+// the lit colour at r thousand, v down the bar (0 top, 1 bottom)
+vec3 litC(float r, float v, bool flash) {
+    vec3 b = mix(vec3(0.62, 0.90, 1.0), vec3(0.10, 0.62, 1.0), smoothstep(0.0, 0.18, v));
+    b = mix(b, vec3(0.04, 0.36, 1.0), smoothstep(0.3, 0.75, v));
+    b = mix(b, vec3(0.02, 0.22, 0.86), smoothstep(0.75, 1.0, v));
+    vec3 p = mix(vec3(0.90, 0.62, 1.0), vec3(0.52, 0.16, 0.92), smoothstep(0.0, 0.3, v));
+    p = mix(p, vec3(0.36, 0.10, 0.78), smoothstep(0.6, 1.0, v));
+    vec3 rd = mix(vec3(1.0, 0.56, 0.62), vec3(1.0, 0.10, 0.24), smoothstep(0.0, 0.3, v));
+    rd = mix(rd, vec3(0.80, 0.02, 0.14), smoothstep(0.6, 1.0, v));
+    if (flash) return rd;
+    float z = u_cfg.y;
+    vec3 k = mix(b, p, smoothstep(z - 1.2, z - 0.6, r));
+    return mix(k, rd, smoothstep(z - 0.6, z - 0.1, r));
+}
+vec3 lightC(float i) { return i < 2.5 ? vec3(40.0, 238.0, 30.0) / 255.0 : i < 5.5 ? vec3(252.0, 240.0, 10.0) / 255.0 : vec3(253.0, 20.0, 12.0) / 255.0; }
+
+void main() {
+    vec2 p = v_uv * u_size + u_org.xy;
+    vec3 c = vec3(0.0);
+    float a = 0.0;
+    float rpm = clamp(u_rev.w, 0.0, 1.0) * 8000.0, sp = max(u_rev.x * 8000.0, 5200.0);
+    bool flash = u_shift.y > 0.5;
+    // --- the bar
+    if (p.y > u_bar.z - 14.0 && p.y < u_bar.w + 14.0 && rpm > 40.0) {
+        float r = (p.x - u_bar.x) / u_bar.y;
+        float dOut = min(min(p.y - u_bar.z, bottomAt(p.x) - p.y), min(p.x - u_end.x, u_end.y - p.x));   // px inside the outline
+        float ins = dOut - u_cfg.z;
+        float xr = u_bar.x + rpm / 1000.0 * u_bar.y;
+        float tip = xr - p.x;                                   // px to the revs (> 0: lit)
+        // the frame lit brighter up to the revs: a hot neon line over the plate's, glowing outward
+        float on = clamp(tip + 0.5, 0.0, 1.0);
+        vec3 fk = litC(r, 0.25, flash);
+        float ln = clamp(dOut + 0.5, 0.0, 1.0) * clamp(3.0 - dOut, 0.0, 1.0);
+        over(c, a, fk * 0.7 + 0.3, ln * on * 0.95);
+        over(c, a, fk, exp(dOut / 4.0) * step(dOut, 0.0) * on * 0.65);
+        float e = clamp(ins + 0.5, 0.0, 1.0);
+        float lit = clamp(tip + 0.5, 0.0, 1.0) * e;
+        float v = clamp((p.y - u_bar.z - u_cfg.z) / (u_bar.w - u_bar.z - 2.0 * u_cfg.z), 0.0, 1.0);
+        over(c, a, litC(r, v, flash), lit);
+        // a soft sheen along the top, the 200 rpm dividers over the lit part
+        over(c, a, vec3(1.0), lit * 0.28 * (1.0 - smoothstep(0.0, 0.16, v)));
+        float dd = (r * 5.0 - floor(r * 5.0 + 0.5)) * u_bar.y / 5.0;
+        over(c, a, vec3(0.02, 0.03, 0.10), lit * 0.9 * clamp(1.4 - abs(dd), 0.0, 1.0));
+        // the edge at the revs: white, a glow behind it
+        over(c, a, vec3(1.0, 0.98, 0.95), e * clamp(tip + 2.5, 0.0, 1.0) * clamp(0.5 - tip, 0.0, 1.0));
+        over(c, a, vec3(0.75, 0.92, 1.0), e * 0.4 * exp(-(tip - 3.0) * (tip - 3.0) / 14.0) * step(0.0, tip));
+    }
+    // --- the shift lights
+    float lh = u_lt2.x, lw = u_lt.w, pr = u_lt2.y;
+    if (p.y < u_lt.y + lh + 24.0 && p.y > u_lt.y - lh - 24.0) {
+        bool at = rpm >= sp || flash;    // at the shift point (or the count-in's early flash): all nine flash red
+        float sl = lh / pr, nn = sqrt(1.0 + sl * sl);
+        for (int k = 0; k < 9; k++) {
+            float i = float(k);
+            vec2 q = abs(p - vec2(u_lt.x + u_lt.z * i, u_lt.y));
+            float d = max(q.y - lh, (q.x * sl + q.y - lw * sl) / nn);
+            if (d > 24.0) continue;
+            float onAt = i < 2.5 ? 3500.0 + 500.0 * i : 5000.0 + (i - 3.0) * (sp - 5000.0) / 5.0;
+            vec3 k3 = lightC(i);
+            bool lit = rpm >= onAt;
+            if (at) { k3 = vec3(253.0, 20.0, 12.0) / 255.0; lit = flash; }
+            vec3 kc = lit ? k3 : k3 * 0.14 + 8.0 / 255.0;
+            if (lit) over(c, a, kc, exp(-max(d, 0.0) / 8.0) * 0.75);
+            over(c, a, kc, cov(d));
+            if (lit) over(c, a, min(kc * 0.5 + 0.55, vec3(1.0)), cov(d + lh * 0.55) * 0.35);
+            over(c, a, lit ? min(kc * 0.7 + 0.35, vec3(1.0)) : k3 * 0.5, cov(abs(d + 1.5) - 0.9) * (lit ? 0.9 : 0.75));
+        }
+    }
+    if (u_org.z > 0.5) c *= 0.82;
+    gl_FragColor = vec4(clamp(c, 0.0, 1.0), clamp(a, 0.0, 1.0));
+}
+`;
+
+const GABAR = `// The Gara theme's gauge bars (GLSL ES 1.00), tools/gen_gara.py: up to two slanted bars, each one smooth bar (no
+// segments) on a dark track whose end from u_cfg.z on is a dark red zone; filled to the reading in a blue that brightens
+// toward its end (red from the warning level up), a white slanted mark at the reading with a soft glow. Same uniforms as
+// cobars (u_b: x0, x1, y0 panel px, the reading 0..1, below 0 unknown; u_warn: the warning levels 0..1, over 1 none);
+// u_cfg: height, slant px (the top leans right), the red zone's start 0..1 (over 1: none), 0. Panel px through u_org.
+precision mediump float;
+varying vec2 v_uv;
+uniform vec2 u_size;
+uniform vec4 u_org;      // this layer's x, y on the panel, 0, 0
+uniform vec4 u_b0;
+uniform vec4 u_b1;
+uniform vec4 u_cfg;
+uniform vec4 u_warn;
+
+void over(inout vec3 c, inout float a, vec3 k, float v) { v = clamp(v, 0.0, 1.0); float n = v + a * (1.0 - v); c = n > 0.0 ? (k * v + c * a * (1.0 - v)) / n : c; a = n; }
+
+void bar(vec2 px, vec4 b, float warn, inout vec3 c, inout float al) {
+    float h = u_cfg.x, sl = u_cfg.y;
+    float yy = px.y - b.z;
+    if (b.z < -100.0 || yy < -8.0 || yy > h + 8.0) return;
+    float v = clamp(yy / h, 0.0, 1.0);
+    float xs = px.x - sl * (1.0 - yy / h);                  // slanted: the top leans right
+    float L = b.y - b.x, u = (xs - b.x) / L;
+    float e = min(min(yy, h - yy), min(xs - b.x, b.y - xs));   // px inside the bar
+    float inside = clamp(e + 0.5, 0.0, 1.0);
+    // the track: dark, a faint light top edge; its red zone at the end
+    vec3 tr = mix(vec3(0.07, 0.10, 0.15), vec3(0.03, 0.05, 0.08), v);
+    tr = mix(tr, mix(vec3(0.30, 0.03, 0.06), vec3(0.18, 0.01, 0.03), v), step(u_cfg.z, u));
+    over(c, al, tr, inside * 0.92);
+    if (b.w >= 0.0) {
+        float fx = b.x + b.w * L;                           // the reading's x along the bar
+        float lit = clamp(fx - xs + 0.5, 0.0, 1.0) * inside;
+        vec3 k = mix(vec3(0.08, 0.36, 0.86), vec3(0.36, 0.72, 1.0), clamp(u / max(b.w, 0.05), 0.0, 1.0));
+        k = mix(k * 1.25 + 0.08, k * 0.75, smoothstep(0.0, 1.0, v));   // lighter along the top
+        if (b.w >= warn) k = mix(vec3(1.0, 0.42, 0.42), vec3(0.85, 0.06, 0.1), v);
+        over(c, al, k, lit);
+        // the mark: a white slanted bar at the reading, glowing
+        float dm = abs(xs - fx);
+        over(c, al, vec3(1.0), exp(-max(dm - 1.5, 0.0) / 3.0) * 0.45 * clamp(h + 4.0 - abs(yy - h * 0.5) * 2.0, 0.0, 1.0));
+        over(c, al, vec3(1.0), clamp(2.0 - dm, 0.0, 1.0) * clamp(min(yy + 4.0, h + 4.0 - yy) + 0.5, 0.0, 1.0));
+    }
+}
+
+void main() {
+    vec2 px = v_uv * u_size + u_org.xy;
+    vec3 c = vec3(0.0);
+    float al = 0.0;
+    bar(px, u_b0, u_warn.x, c, al);
+    bar(px, u_b1, u_warn.y, c, al);
+    gl_FragColor = vec4(c, al);
+}
+`;
+
 const SPBARS = `// The Sportivo theme's bars (GLSL ES 1.00), tools/gen_sportivo.py: up to two slanted bars drawn whole over the mockup's
 // frames (u_g: top y, bottom y, left x and right x along the bottom, panel px; u_c: x per px up, the reading 0..1 (below
 // 0: unknown, nothing lit), the style, the red zone's start). Style 0 (the Sport displays' torque and power, the bottom
@@ -5507,4 +5668,4 @@ void main() {
 }
 `;
 
-module.exports = { swbar: SWBAR, cineedle: CINEEDLE, citach: CINEEDLE, rttach: RTTACH, sptach: SPTACH, spbars: SPBARS, cotach: COTACH, cobars: COBARS, cotyre: COTYRE, coflame: COFLAME, potach: POTACH, pobars: POBARS, crtach: CRTACH, crfuel: CRFUEL, crbars: CRBARS, pitach: PITACH, pibars: PIBARS, pityre: PITYRE, nobase: NOBASE, notach: NOTACH, noneedle: NONEEDLE, nobars: NOBARS, nomark: NOMARK, shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH };
+module.exports = { swbar: SWBAR, cineedle: CINEEDLE, citach: CINEEDLE, rttach: RTTACH, gatach: GATACH, gabar: GABAR, sptach: SPTACH, spbars: SPBARS, cotach: COTACH, cobars: COBARS, cotyre: COTYRE, coflame: COFLAME, potach: POTACH, pobars: POBARS, crtach: CRTACH, crfuel: CRFUEL, crbars: CRBARS, pitach: PITACH, pibars: PIBARS, pityre: PITYRE, nobase: NOBASE, notach: NOTACH, noneedle: NONEEDLE, nobars: NOBARS, nomark: NOMARK, shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH };
