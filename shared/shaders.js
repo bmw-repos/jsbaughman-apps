@@ -5854,4 +5854,167 @@ void main() {
 }
 `;
 
-module.exports = { anband: ANBAND, anlad: ANLAD, anlights: ANLIGHTS, swbar: SWBAR, cineedle: CINEEDLE, citach: CINEEDLE, rttach: RTTACH, gatach: GATACH, gabar: GABAR, sptach: SPTACH, spbars: SPBARS, cotach: COTACH, cobars: COBARS, cotyre: COTYRE, coflame: COFLAME, potach: POTACH, pobars: POBARS, crtach: CRTACH, crfuel: CRFUEL, crbars: CRBARS, pitach: PITACH, pibars: PIBARS, pityre: PITYRE, nobase: NOBASE, notach: NOTACH, noneedle: NONEEDLE, nobars: NOBARS, nomark: NOMARK, shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH };
+const TWARC = `// The Gemelli theme's arcs (GLSL ES 1.00), tools/gen_gemelli.py over the owner's twin-arc mockup (the plate,
+// tools/gen_gemelli_pics.py, draws each arc's rim, ticks and numbers unlit): from the arc's start along its rim to the
+// reading a blue glow inside the rim (brighter towards the reading), and a needle at the reading: a white blade from the
+// rim inward along the rim's normal there, a blue glow round it, a bright spot where it meets the rim; red while hot.
+// The lit part is a solid band as deep as the ticks (u_geo.w), even along the arc (the owner's Dec 21 ask).
+// How far in from the rim a pixel is comes from the R8 asset u_mask over this layer (any size): px in + 40, one level a
+// px; how far along the arc from its direction (phi, degrees, 0 straight up, + clockwise) round u_geo's centre. The
+// needle's foot on the rim and the normal there come from the layout's rim table (hud.js, by the reading's phi).
+// u_org: this layer's x, y (panel px), night 0 / 1, +1 when phi grows with the reading (else -1). u_geo: the centre x,
+// y (panel px), phi at the start, the glow's depth px. u_val: hot 0 / 1, the needle's length px (0: no reading, nothing
+// drawn), its foot's width px, phi at the reading. u_ndl: the needle's foot x, y (panel px), the inward normal there.
+// u_col: the colour (rgb) and the look: 0 blue glow, white needle; 1 the glow and needle in this colour (Gemelli's red
+// rev counter); 2 no glow, a solid needle in this colour across the rim. u_ndc: when its w is 1, the needle is a
+// solid bar of its colour (rgb) across the rim instead of the blade (Gemelli Dec 21: red bars, grey sweeps). Under the arc's ticks
+// (the plate's rim pieces lie over this layer) it also draws the arc's static parts: u_shd the dark shade over the
+// map's edge (px deep, alpha at the rim) and the red zone fill's px deep; u_red the red zone's phi (fading in from,
+// full from, the arc's end) and 1 when there is one.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v_uv;
+uniform vec2 u_size;
+uniform vec4 u_org;
+uniform vec4 u_geo;
+uniform vec4 u_val;
+uniform vec4 u_ndl;
+uniform vec4 u_col;
+uniform vec4 u_ndc;
+uniform vec4 u_red;
+uniform vec4 u_shd;
+uniform sampler2D u_mask;
+
+void over(inout vec3 c, inout float a, vec3 k, float v) { v = clamp(v, 0.0, 1.0); float n = v + a * (1.0 - v); c = n > 0.0 ? (k * v + c * a * (1.0 - v)) / n : c; a = n; }
+
+void main() {
+    vec3 c = vec3(0.0);
+    float a = 0.0;
+    float L = u_val.y;
+    float m = texture2D(u_mask, v_uv).r * 255.0 - 40.0;   // px in from the rim
+    float look = u_col.w;
+    if (m < -22.0 || m > max(L + 20.0, u_shd.x)) { gl_FragColor = vec4(0.0); return; }
+    vec2 p = v_uv * u_size + u_org.xy;
+    vec2 q = p - u_geo.xy;
+    float d = max(length(q), 1.0);
+    float ph = degrees(atan(q.x, -q.y));
+    float dir = u_org.w;
+    if (m >= 0.0 && u_shd.y > 0.0) {                          // the shade over the map's edge
+        over(c, a, vec3(0.008, 0.024, 0.047), u_shd.y * pow(clamp(1.0 - m / u_shd.x, 0.0, 1.0), 1.6));
+        if (u_red.w > 0.5) {                                  // the red zone
+            float z = pow(clamp((ph - u_red.x) / (u_red.y - u_red.x), 0.0, 1.0), 1.5);
+            z *= step(0.0, (u_red.z - ph) / (u_red.z - u_red.y) + 0.02);
+            over(c, a, vec3(0.725, 0.03, 0.07), z * pow(clamp(1.0 - m / u_shd.z, 0.0, 1.0), 0.8) * 0.9);
+            over(c, a, vec3(1.0, 0.16, 0.16), z * exp(-m / 7.0) * 0.35);
+        }
+    }
+    if (L < 0.5) { gl_FragColor = vec4(clamp(c, 0.0, 1.0), clamp(a, 0.0, 1.0)); return; }
+    float px = radians(1.0) * d;                              // px along the arc per degree here
+    float fromStart = (ph - u_geo.z) * dir * px;              // px along the arc from the start (> 0: past it)
+    float toRead = (u_val.w - ph) * dir * px;                 // px along the arc to the reading (> 0: before it)
+    bool hot = u_val.x > 0.5;
+    vec3 blue = hot ? vec3(1.0, 0.16, 0.12) : u_col.rgb;
+    vec3 pale = look > 0.5 && !hot ? mix(u_col.rgb, vec3(1.0), 0.45) : hot ? vec3(1.0, 0.62, 0.56) : vec3(0.60, 0.90, 1.0);
+    vec2 r = p - u_ndl.xy;
+    float t = dot(r, u_ndl.zw);                               // px in from the foot
+    float s = dot(r, vec2(-u_ndl.w, u_ndl.z));                // px across
+    if (look > 1.5) {                                         // a solid needle across the rim, no glow
+        float hw2 = u_val.z * 0.5;
+        float bar = clamp(hw2 - abs(s) + 0.5, 0.0, 1.0) * clamp(t + 7.5, 0.0, 1.0) * clamp(L - t + 0.5, 0.0, 1.0);
+        float edge = clamp(hw2 + 1.5 - abs(s), 0.0, 1.0) * clamp(t + 8.5, 0.0, 1.0) * clamp(L - t + 1.5, 0.0, 1.0);
+        over(c, a, vec3(0.0), edge * 0.6);
+        over(c, a, mix(u_col.rgb, vec3(1.0), 0.12 * (1.0 - abs(s) / max(hw2, 0.5))), bar);
+        if (u_org.z > 0.5) c *= 0.82;
+        gl_FragColor = vec4(clamp(c, 0.0, 1.0), clamp(a, 0.0, 1.0));
+        return;
+    }
+    // the lit part: a glow inside the rim (and a little outside), strongest near the reading
+    float lit = clamp(fromStart + 0.5, 0.0, 1.0) * clamp(toRead + 0.5, 0.0, 1.0);
+    if (lit > 0.0) {
+        // a solid band the ticks' depth (u_geo.w), even all the way round, a little brighter near the reading
+        float near = 0.85 + 0.15 * exp(-max(toRead, 0.0) / 60.0);
+        float prof = m >= 0.0 ? (1.0 - smoothstep(u_geo.w * 0.55, u_geo.w, m)) * (0.78 + 0.22 * exp(-m / 6.0))
+                              : exp(m / 3.0);
+        over(c, a, blue, lit * near * prof * 0.88);
+        over(c, a, pale, lit * near * clamp(1.8 - abs(m), 0.0, 1.0) * 0.8);
+    }
+    if (u_ndc.w > 0.5) {                                      // a solid bar across the rim
+        float hw2 = u_val.z * 0.5;
+        float bar = clamp(hw2 - abs(s) + 0.5, 0.0, 1.0) * clamp(t + 7.5, 0.0, 1.0) * clamp(L - t + 0.5, 0.0, 1.0);
+        float edge = clamp(hw2 + 1.5 - abs(s), 0.0, 1.0) * clamp(t + 8.5, 0.0, 1.0) * clamp(L - t + 1.5, 0.0, 1.0);
+        over(c, a, vec3(0.0), edge * 0.6);
+        over(c, a, mix(u_ndc.rgb, vec3(1.0), 0.12 * (1.0 - abs(s) / max(hw2, 0.5))), bar);
+        if (u_org.z > 0.5) c *= 0.82;
+        gl_FragColor = vec4(clamp(c, 0.0, 1.0), clamp(a, 0.0, 1.0));
+        return;
+    }
+    // the needle: a blade from just outside the rim to L in along the normal, w wide at the rim tapering to a point
+    float f = clamp(t / L, 0.0, 1.0);
+    float hw = mix(u_val.z * 0.5, 0.5, sqrt(f));
+    float ins = clamp(t + 3.5, 0.0, 1.0) * clamp(L - t + 0.5, 0.0, 1.0);
+    float dd = length(vec2(max(abs(s) - hw, 0.0), max(-t - 2.0, 0.0) + max(t - L, 0.0)));
+    over(c, a, blue, 0.65 * exp(-dd * dd / 70.0) * (1.0 - 0.5 * f));
+    over(c, a, pale, 0.95 * exp(-(s * s + t * t) / 160.0));                  // the spot on the rim
+    float blade = clamp(hw - abs(s) + 0.5, 0.0, 1.0) * ins;
+    vec3 core = look > 0.5 && !hot ? mix(pale, vec3(1.0), 0.35) : vec3(1.0);
+    over(c, a, mix(core, pale, smoothstep(0.3, 1.0, abs(s) / max(hw, 0.6))), blade);
+    if (u_org.z > 0.5) c *= 0.82;
+    gl_FragColor = vec4(clamp(c, 0.0, 1.0), clamp(a, 0.0, 1.0));
+}
+`;
+
+const TWBAR = `// The Gemelli theme's BC view bars (GLSL ES 1.00), tools/gen_gemelli.py, as the owner's reference (Dec 21: a BMW
+// cluster's water temperature and boost bars): up to two flat bars, a thin dark track, filled from the left to the
+// reading in grey brightening to white at it, the end from u_cfg.z on a red zone (red track, the fill red there), a
+// small white mark at the reading. Same uniforms as cobars (u_b: x0, x1, y0 panel px, the reading 0..1, below 0
+// unknown; u_warn: the warning levels 0..1, over 1 none: the fill red from there); u_cfg: height, 0, the red zone's
+// start 0..1 (over 1: none), 0.
+precision mediump float;
+varying vec2 v_uv;
+uniform vec2 u_size;
+uniform vec4 u_org;      // this layer's x, y on the panel, 0, 0
+uniform vec4 u_b0;
+uniform vec4 u_b1;
+uniform vec4 u_cfg;
+uniform vec4 u_warn;
+
+void over(inout vec3 c, inout float a, vec3 k, float v) { v = clamp(v, 0.0, 1.0); float n = v + a * (1.0 - v); c = n > 0.0 ? (k * v + c * a * (1.0 - v)) / n : c; a = n; }
+
+void bar(vec2 px, vec4 b, float warn, inout vec3 c, inout float al) {
+    float h = u_cfg.x;
+    float yy = px.y - b.z;
+    if (b.z < -100.0 || yy < -6.0 || yy > h + 6.0) return;
+    float L = b.y - b.x, u = (px.x - b.x) / L;
+    float e = min(min(yy, h - yy), min(px.x - b.x, b.y - px.x));    // px inside the bar
+    float inside = clamp(e + 0.5, 0.0, 1.0);
+    float v = clamp(yy / h, 0.0, 1.0);
+    bool red = u >= u_cfg.z;
+    vec3 tr = red ? vec3(0.62, 0.06, 0.08) : vec3(0.20, 0.21, 0.23);
+    over(c, al, vec3(0.0), clamp(e + 2.5, 0.0, 1.0) * 0.55);        // a dark edge round it (the map under it)
+    over(c, al, tr * (1.08 - 0.25 * v), inside);
+    if (b.w >= 0.0) {
+        float fx = b.x + b.w * L;
+        float lit = clamp(fx - px.x + 0.5, 0.0, 1.0) * inside;
+        float t = clamp(u / max(b.w, 0.02), 0.0, 1.0);
+        vec3 k = mix(vec3(0.42, 0.43, 0.46), vec3(0.97, 0.98, 1.0), t * t);
+        if (red || b.w >= warn) k = mix(vec3(0.75, 0.10, 0.12), vec3(1.0, 0.30, 0.30), t);
+        over(c, al, k * (1.06 - 0.18 * v), lit);
+        float dm = abs(px.x - (fx - 1.0));
+        over(c, al, vec3(1.0), clamp(1.8 - dm, 0.0, 1.0) * clamp(min(yy + 3.0, h + 3.0 - yy) + 0.5, 0.0, 1.0));
+    }
+}
+
+void main() {
+    vec2 px = v_uv * u_size + u_org.xy;
+    vec3 c = vec3(0.0);
+    float al = 0.0;
+    bar(px, u_b0, u_warn.x, c, al);
+    bar(px, u_b1, u_warn.y, c, al);
+    gl_FragColor = vec4(c, al);
+}
+`;
+
+module.exports = { twbar: TWBAR, twarc: TWARC, anband: ANBAND, anlad: ANLAD, anlights: ANLIGHTS, swbar: SWBAR, cineedle: CINEEDLE, citach: CINEEDLE, rttach: RTTACH, gatach: GATACH, gabar: GABAR, sptach: SPTACH, spbars: SPBARS, cotach: COTACH, cobars: COBARS, cotyre: COTYRE, coflame: COFLAME, potach: POTACH, pobars: POBARS, crtach: CRTACH, crfuel: CRFUEL, crbars: CRBARS, pitach: PITACH, pibars: PIBARS, pityre: PITYRE, nobase: NOBASE, notach: NOTACH, noneedle: NONEEDLE, nobars: NOBARS, nomark: NOMARK, shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH };

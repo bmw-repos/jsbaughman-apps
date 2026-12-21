@@ -149,6 +149,20 @@
  *             this layer's size), "lvl" [the 0 mark's y, the top mark's y] (panel px), "signal" 'rpm' (0 .. 8000, every frame)
  *             or 'speed' ("max" [mph, km/h]: the top mark by the units), "red" from 0..1 (over 1 none), "lit" (Angled) the
  *             lit part's colours [[r, g, b] at the 0 mark, just under the reading, at it] (0..255; Angolo's blue without)
+ *   twbar     effect layer; Gemelli's BC view bars (shaders.js twbar, tools/gen_gemelli.py): as cobars ("bars", up to 2),
+ *             each a flat bar filled grey to white to the reading; "cfg" [height, 0, the red zone's start 0..1, 0];
+ *             "bars2" / "cfg2" the bars in the third BC view ("bc2"), the same layer
+ *   twarc     effect layer; one of Gemelli's arcs (shaders.js twarc, tools/gen_gemelli.py): "mask" its rim (R8, any size:
+ *             px in from the rim + 40), "centre" [x, y] (panel px), "knots" [[reading, phi], ...] (degrees round the
+ *             centre, 0 straight up, + clockwise; rising readings, held at the ends) and "knotsM" the metric scale's
+ *             (speed: km/h), "rim" [[phi, x, y, nx, ny], ...] (the rim's point and inward normal along phi, in the
+ *             knots' order: the needle's foot), "signal" 'rpm' (thousands, every frame; "red" thousands: hot from
+ *             there) | 'speed' | 'fuel' | 'coolant' | any reading, "warn" a setting (hot at or over it), "low" (hot
+ *             under it), "needle" [length, foot width] px, "depth" the glow's px in: lit along the rim to the reading;
+ *             "color" [r, g, b] (0..1) the glow and needle's colour (default blue, white needle), "style" 'needle': no
+ *             glow, only a solid needle in "color" across the rim; "needleColor" [r, g, b] the needle a solid bar of it; "shade" [px deep, alpha at the
+ *             rim, red fill px deep] a dark shade over the map's edge, "redZone" [phi fading in from, full from, the
+ *             arc's end] its red zone fill (the plate's ticks lie over this layer)
  *   anlad     effect layer; Angolo's ladders (shaders.js anlad): "lads" (up to 4: { a, b (the shader's u_a, u_b), style,
  *             signal 'fuel' | 'oil' | 'tyre:FL' .., min, max, red 0..1, warn (a setting: red from it instead) }), "showWhen"
  *   anlights  effect layer; Angolo's nine shift lights (shaders.js anlights): "lights" [first centre x, y, pitch, half width,
@@ -2634,7 +2648,8 @@ class HudApp {
         const bcUses = (k) => layout.widgets.some((w) => (typeof w.showWhen === 'string' && w.showWhen.indexOf(k) >= 0)
             || (w.alt && JSON.stringify(w.alt).indexOf(k) >= 0));
         this.bcLayout = bcUses('bcAlt');
-        let views = this.bcLayout && bcUses('bc2') ? 3 : 2;
+        // (a layout's "bc2If" bool setting: its third view only while that is on, Gemelli's HV gauges, "vetroHv")
+        let views = this.bcLayout && bcUses('bc2') && (!layout.bc2If || this.setting(layout.bc2If) === true) ? 3 : 2;
         // a fourth view, "bc3", only while the layout's "bc3If" bool setting is on (Corsa: HV charge and range, "vetroHv")
         if (views === 3 && bcUses('bc3') && (!layout.bc3If || this.setting(layout.bc3If) === true)) views = 4;
         // a fifth, "bc4", likewise with "bc4If" (ArcoX6M: the map, then four gauge views, HV charge and range last)
@@ -3209,6 +3224,21 @@ class HudApp {
             [0, 1, 2].forEach((i) => c.uniform(ref, 'u_lit' + i, lit ? lit[i].map((v) => v / 255).concat([1]) : [0, 0, 0, 0]));
             const m = this._maskAsset(w.mask, x.ci);
             if (m) c.bind(ref, 'u_mask', m.ref);
+        } else if (w.type === 'twarc') {
+            // Gemelli's arcs: "mask" the rim, "centre", "knots" (phi at the readings), "needle", "depth"; the reading by
+            // _update (the revs: _tachUniform)
+            const K = w.knots, dir = K[K.length - 1][1] >= K[0][1] ? 1 : -1;
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_org', [w.x, w.y, this.nightOn ? 1 : 0, dir]);
+            c.uniform(ref, 'u_geo', [w.centre[0], w.centre[1], K[0][1], w.depth || 20]);
+            c.uniform(ref, 'u_val', [0, 0, 0, K[0][1]]);
+            c.uniform(ref, 'u_ndl', [0, 0, 0, 1]);
+            c.uniform(ref, 'u_shd', w.shade ? [w.shade[0], w.shade[1], w.shade[2] || 48, 0] : [0, 0, 1, 0]);
+            c.uniform(ref, 'u_red', w.redZone ? [w.redZone[0], w.redZone[1], w.redZone[2], 1] : [0, 1, 1, 0]);
+            c.uniform(ref, 'u_ndc', w.needleColor ? [w.needleColor[0], w.needleColor[1], w.needleColor[2], 1] : [1, 1, 1, 0]);
+            c.uniform(ref, 'u_col', w.color ? [w.color[0], w.color[1], w.color[2], w.style === 'needle' ? 2 : 1] : [0.05, 0.58, 1, 0]);
+            const m = this._maskAsset(w.mask, x.ci);
+            if (m) c.bind(ref, 'u_mask', m.ref);
         } else if (w.type === 'anlad') {
             // Angolo's ladders: "lads" (up to 4) their geometry, filled by _update
             c.uniform(ref, 'u_size', [w.w, w.h]);
@@ -3249,7 +3279,7 @@ class HudApp {
                 c.uniform(ref, 'u_c' + i, b ? [b.slant || 0, -1, b.style || 0, isNum(b.red) ? b.red : 2] : [0, -1, 0, 2]);
             });
             c.uniform(ref, 'u_low', [0, 0, 0, 0]);
-        } else if (w.type === 'cobars' || w.type === 'gabar') {
+        } else if (w.type === 'cobars' || w.type === 'gabar' || w.type === 'twbar') {
             // Corsa's BC view gauges: "bars" (2: { x0, x1, y, signal, min, max, warn }) on the panel, "cfg" [height, slant,
             // segments, gap]; "showWhen" ("bcAlt"): hidden, the bars moved off the layer
             c.uniform(ref, 'u_size', [w.w, w.h]);
@@ -4057,6 +4087,13 @@ class HudApp {
                 if (sk !== x.lastShift) { x.lastShift = sk; x.c.uniform(x.ref, 'u_shift', sh); }
             }
             if (x.w.type === 'coflame') { this._flameTick(x, now); return; }
+            // Gemelli's rev arc: lit to the revs (thousands along its knots), the needle there, hot from "red" up
+            if (x.w.type === 'twarc' && x.w.signal === 'rpm') {
+                const rpm = this._raw('rpm'), k = isNum(rpm) ? Math.max(0, rpm) / 1000 : null;
+                const U = this._twarcU(x.w, k, k !== null && k >= (x.w.red || 99));
+                if (U[0].join(',') !== x.lastTach) { x.lastTach = U[0].join(','); x.c.uniform(x.ref, 'u_val', U[0]); x.c.uniform(x.ref, 'u_ndl', U[1]); }
+                return;
+            }
             const u = this._tachUniform(x);
             if (!u) return;
             const k = x.w.type === 'hdash' ? u[1].join(',') : u[1][3];
@@ -4090,6 +4127,21 @@ class HudApp {
         const k = v.join(',');
         if (k !== x.lastFire) { x.lastFire = k; x.c.uniform(x.ref, 'u_fire', v); }
         if (t >= 1) F.at = 0;
+    }
+
+    /**
+     * Gemelli's arc (twarc) at reading v (null: none): [u_val, u_ndl]: hot, the needle's length and foot width, phi along
+     * the knots ("knotsM" when metric); the needle's foot and the rim's inward normal there from "rim" by that phi.
+     */
+    _twarcU(w, v, hot, metric) {
+        const K = metric && w.knotsM ? w.knotsM : w.knots, N = w.needle || [70, 8], R = w.rim || [];
+        if (v === null || R.length < 2) return [[0, 0, 0, K[0][1]], [0, 0, 0, 1]];
+        const ph = this._knotPhi(K, v), up = R[R.length - 1][0] > R[0][0];
+        let i = 0;
+        while (i < R.length - 2 && (up ? ph > R[i + 1][0] : ph < R[i + 1][0])) i++;
+        const a = R[i], b = R[i + 1], f = Math.max(0, Math.min(1, (ph - a[0]) / ((b[0] - a[0]) || 1)));
+        const at = (k) => Math.round((a[k] + (b[k] - a[k]) * f) * 1000) / 1000;
+        return [[hot ? 1 : 0, N[0], N[1], ph], [at(1), at(2), at(3), at(4)]];
     }
 
     /** A needle's direction (degrees) for reading v along knots [[reading, degrees], ...] (rising readings), held at the ends. */
@@ -4635,19 +4687,35 @@ class HudApp {
             if (!force && key === x.last) return;
             x.last = key;
             P.forEach((p, i) => x.c.uniform(x.ref, 'u_p' + i, p));
-        } else if (w.type === 'cobars' || w.type === 'swbar' || w.type === 'gabar') {
+        } else if (w.type === 'cobars' || w.type === 'swbar' || w.type === 'gabar' || w.type === 'twbar') {
             // Corsa: the BC view's two readings and their warning levels, or hidden (Arco's swbar: one bar, the same)
-            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 400) / 400, B = w.bars, on = this._shownNow(w);
+            // (twbar's "bars2" / "cfg2": its bars in the third BC view, Gemelli's HV gauges: one layer for both views)
+            const alt2 = w.type === 'twbar' && w.bars2 && this.bcView === 2;
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 400) / 400, B = alt2 ? w.bars2 : w.bars, on = this._shownNow(w);
             const rpm = this._raw('rpm'), running = isNum(rpm) && rpm > 500;    // a bar with "run": empty until the engine runs (oil pressure)
             const bv = B.map((b) => { const v = b.signal === 'evRange' ? this._evRangeKm() : this._raw(b.signal); return isNum(v) && (!b.run || running) ? q((v - b.min) / (b.max - b.min)) : -1; });
             const wv = B.map((b) => { const l = b.warn ? Number(this.setting(b.warn)) : 0; return l > 0 ? q((l - b.min) / (b.max - b.min)) : 2; });
             // swbar's "below" (Arco's low fuel): 1 amber, 2 red in u_warn.y
             const lowRole = w.type === 'swbar' ? this._belowRole(w) : null, low = lowRole === 'hot' ? 2 : lowRole ? 1 : 0;
-            const key = bv.concat(wv, [on, low]).join('|');
+            const key = bv.concat(wv, [on, low, alt2]).join('|');
             if (!force && key === x.last) return;
             x.last = key;
+            if (w.type === 'twbar' && w.cfg2) x.c.uniform(x.ref, 'u_cfg', alt2 ? w.cfg2 : w.cfg);
             B.forEach((b, i) => x.c.uniform(x.ref, 'u_b' + i, [b.x0, b.x1, on ? b.y : -1000, bv[i]]));
             x.c.uniform(x.ref, 'u_warn', w.type === 'swbar' ? [wv[0], low, 0, 0] : [wv[0], B.length > 1 ? wv[1] : 2, 0, 0]);   // one bar (a progress bar, Cinque's fuel): no second level
+        } else if (w.type === 'twarc' && w.signal !== 'rpm') {
+            // Gemelli's arcs: the reading along its knots (the speed as the readout, by the units: "knotsM" in km/h), hot at
+            // or over the "warn" setting's level or under "low"; no reading: nothing drawn
+            const us = this.setting('units') !== 'metric';
+            const v = w.signal === 'speed' ? this._speedShown(us) : this._raw(w.signal);
+            const lv = w.warn ? Number(this.setting(w.warn)) : 0;
+            const hot = isNum(v) && ((lv > 0 && v >= lv) || (isNum(w.low) && v < w.low));
+            const U = this._twarcU(w, isNum(v) ? v : null, hot, w.signal === 'speed' && !us);
+            const key = U[0].join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_val', U[0]);
+            x.c.uniform(x.ref, 'u_ndl', U[1]);
         } else if (w.type === 'anband' && w.signal !== 'rpm') {
             // Angolo's speed band: the speed shown (as the readout) along the scale by the units ("max" [mph, km/h])
             const us = this.setting('units') !== 'metric', sp = this._speedShown(us), mx = (w.max || [200, 300])[us ? 0 : 1];
