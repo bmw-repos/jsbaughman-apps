@@ -5885,6 +5885,8 @@ uniform vec4 u_ndl;
 uniform vec4 u_col;
 uniform vec4 u_ndc;
 uniform vec4 u_red;
+uniform vec4 u_mid;      // the shade between the arcs: from panel x (x), towards y (1 right, -1 left), eased over z px to w px deep; z 0: none
+uniform vec4 u_grd;      // a gradient sweep (the owner's Dec 21 ask): rgb, alpha (0: none, the solid u_col band)
 uniform vec4 u_shd;
 uniform sampler2D u_mask;
 
@@ -5903,7 +5905,8 @@ void main() {
     float ph = degrees(atan(q.x, -q.y));
     float dir = u_org.w;
     if (m >= 0.0 && u_shd.y > 0.0) {                          // the shade over the map's edge
-        over(c, a, vec3(0.008, 0.024, 0.047), u_shd.y * pow(clamp(1.0 - m / u_shd.x, 0.0, 1.0), 1.6));
+        float deep = u_mid.z > 0.0 ? mix(u_shd.x, u_mid.w, clamp((p.x - u_mid.x) * u_mid.y / u_mid.z, 0.0, 1.0)) : u_shd.x;
+        over(c, a, vec3(0.008, 0.024, 0.047), u_shd.y * pow(clamp(1.0 - m / deep, 0.0, 1.0), 1.6));
         if (u_red.w > 0.5) {                                  // the red zone
             float z = pow(clamp((ph - u_red.x) / (u_red.y - u_red.x), 0.0, 1.0), 1.5);
             z *= step(0.0, (u_red.z - ph) / (u_red.z - u_red.y) + 0.02);
@@ -5911,9 +5914,9 @@ void main() {
             over(c, a, vec3(1.0, 0.16, 0.16), z * exp(-m / 7.0) * 0.35);
         }
     }
-    if (L < 0.5) { gl_FragColor = vec4(clamp(c, 0.0, 1.0), clamp(a, 0.0, 1.0)); return; }
     float px = radians(1.0) * d;                              // px along the arc per degree here
     float fromStart = (ph - u_geo.z) * dir * px;              // px along the arc from the start (> 0: past it)
+    if (L < 0.5) { gl_FragColor = vec4(clamp(c, 0.0, 1.0), clamp(a, 0.0, 1.0)); return; }
     float toRead = (u_val.w - ph) * dir * px;                 // px along the arc to the reading (> 0: before it)
     bool hot = u_val.x > 0.5;
     vec3 blue = hot ? vec3(1.0, 0.16, 0.12) : u_col.rgb;
@@ -5938,6 +5941,10 @@ void main() {
         float near = 0.85 + 0.15 * exp(-max(toRead, 0.0) / 60.0);
         float prof = m >= 0.0 ? (1.0 - smoothstep(u_geo.w * 0.55, u_geo.w, m)) * (0.78 + 0.22 * exp(-m / 6.0))
                               : exp(m / 3.0);
+        if (u_grd.w > 0.0 && !hot) {                          // bright at the rim, fading inward, brighter near the reading
+            float g = (1.0 - smoothstep(u_geo.w * 0.55, u_geo.w, m)) * mix(1.0, 0.2, clamp(m / u_geo.w, 0.0, 1.0));
+            over(c, a, u_grd.rgb, lit * near * (m >= 0.0 ? g : exp(m / 3.0)) * u_grd.w);
+        } else
         over(c, a, blue, lit * near * prof * 0.88);
         over(c, a, pale, lit * near * clamp(1.8 - abs(m), 0.0, 1.0) * 0.8);
     }
