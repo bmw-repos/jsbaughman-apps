@@ -13,6 +13,12 @@
 // Then set the ?v= after updates.js in updates.html to today's date, so browsers fetch the new list instead of a cached one.
 window.UPDATES = [
   {
+    date: '2026-12-23', app: 'pro', version: '1.33.2', kind: 'look',
+    themes: ['Corsa'], image: 'update-corsa-colours.png',
+    title: 'Corsa: the tach changes colour as you rev',
+    text: 'Corsa\'s sweep is now a darker blue without the neon outline, turns green at 4000 rpm, orange at 5500 and red at 6500, and flashes red at your redline.',
+  },
+  {
     date: '2026-12-23', app: 'pro', version: '1.33.1', kind: 'look',
     themes: ['Corsa'],
     title: 'Corsa: a new carbon fibre tach',
